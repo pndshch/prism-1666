@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>プリズム 1666 — Newton's Prism</title>
+<meta name="description" content="1666年、ペスト禍で帰郷したニュートンがプリズムで光を分けた。指でプリズムを動かし、虹をつくり、白に戻す。">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+html, body {
+    width:100%; height:100%; overflow:hidden;
+    background:#0a0805;
+    font-family:'Helvetica Neue', Arial, sans-serif;
+    color:#d6c8a4;
+    touch-action:none;
+}
+#stage {
+    position:fixed; inset:0;
+    overflow:hidden;
+}
+
+/* room: a 17th-century dimmed parlour */
+#room {
+    position:absolute; inset:0;
+    background:
+        radial-gradient(ellipse at 20% 50%, rgba(60,40,20,0.35) 0%, rgba(0,0,0,0) 55%),
+        linear-gradient(180deg, #1a120a 0%, #0e0805 60%, #060403 100%);
+}
+/* faint floor seam */
+#floor {
+    position:absolute; left:0; right:0; bottom:0;
+    height:18%;
+    background:linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(40,28,16,0.6) 60%, rgba(20,14,8,0.9) 100%);
+    pointer-events:none;
+}
+/* dust motes */
+.mote {
+    position:absolute;
+    width:2px; height:2px;
+    background:rgba(255,220,160,0.5);
+    border-radius:50%;
+    pointer-events:none;
+    box-shadow:0 0 4px rgba(255,220,160,0.4);
+}
+
+#canvas {
+    position:absolute; inset:0;
+    width:100%; height:100%;
+    pointer-events:none;
+}
+
+/* HUD */
+#hud {
+    position:absolute;
+    top:0; left:0; right:0;
+    padding:14px 16px 8px;
+    z-index:8;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    pointer-events:none;
+}
+#date {
+    font-size:11px; letter-spacing:2px;
+    color:#c6a878;
+    text-shadow:0 1px 3px rgba(0,0,0,0.7);
+    font-weight:600;
+}
+#date .y { font-size:14px; }
+#lang {
+    font-size:11px; letter-spacing:1.5px;
+    color:#9c8050;
+    border:1px solid rgba(170,130,70,0.4);
+    padding:4px 9px; border-radius:3px;
+    background:rgba(20,14,8,0.6);
+    pointer-events:auto;
+    cursor:pointer;
+}
+#stagebar {
+    position:absolute;
+    top:46px; left:50%; transform:translateX(-50%);
+    display:flex; gap:6px;
+    z-index:8;
+    pointer-events:none;
+}
+.stagedot {
+    width:7px; height:7px;
+    border:1px solid rgba(180,140,80,0.35);
+    border-radius:50%;
+    background:transparent;
+    transition:all 0.4s;
+}
+.stagedot.active { background:#e8c878; border-color:#e8c878; box-shadow:0 0 6px rgba(232,200,120,0.7); }
+.stagedot.done { background:#8a6a3a; border-color:#8a6a3a; }
+
+/* Instruction card */
+#card {
+    position:absolute;
+    bottom:26px; left:50%; transform:translateX(-50%);
+    width:88%; max-width:380px;
+    z-index:9;
+    background:rgba(14,10,6,0.88);
+    border:1px solid rgba(170,130,70,0.35);
+    border-radius:6px;
+    padding:12px 14px;
+    box-shadow:0 4px 18px rgba(0,0,0,0.6);
+    backdrop-filter:blur(4px);
+    -webkit-backdrop-filter:blur(4px);
+    transition:opacity 0.35s, transform 0.35s;
+    pointer-events:none;
+}
+#card.hide { opacity:0; transform:translate(-50%, 14px); }
+#card-title {
+    font-size:11px; letter-spacing:2.5px;
+    color:#c8a868; font-weight:700;
+    margin-bottom:5px;
+}
+#card-body {
+    font-size:13px; line-height:1.55;
+    color:#e2d4ac;
+}
+#card-body em { color:#f0d890; font-style:normal; font-weight:600; }
+#card-body small { display:block; font-size:10px; color:#998060; margin-top:6px; letter-spacing:0.5px; }
+
+/* Free-play hint */
+#freebar {
+    position:absolute;
+    bottom:18px; left:50%; transform:translateX(-50%);
+    z-index:9;
+    display:none;
+    gap:8px;
+    pointer-events:auto;
+}
+#freebar.show { display:flex; }
+.fbtn {
+    background:rgba(14,10,6,0.85);
+    border:1px solid rgba(170,130,70,0.4);
+    color:#e0cc94;
+    font-size:11px;
+    letter-spacing:1.5px;
+    padding:7px 11px;
+    border-radius:3px;
+    cursor:pointer;
+}
+.fbtn:active { background:rgba(40,28,14,0.95); }
+.fbtn.on { background:rgba(80,55,25,0.85); color:#fff0c0; }
+
+/* Intro overlay */
+#intro {
+    position:absolute; inset:0;
+    z-index:50;
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at 50% 38%, rgba(40,26,14,0.85) 0%, rgba(8,5,3,0.96) 70%);
+    text-align:center;
+    padding:24px;
+    transition:opacity 0.7s;
+}
+#intro.hide { opacity:0; pointer-events:none; }
+#intro h1 {
+    font-family:Georgia, 'Times New Roman', serif;
+    font-size:28px; font-weight:400;
+    color:#f0d890;
+    letter-spacing:3px;
+    margin-bottom:8px;
+    text-shadow:0 0 18px rgba(240,216,144,0.35);
+}
+#intro h1 .yr { font-size:36px; font-style:italic; color:#fff5cc; }
+#intro h2 {
+    font-size:13px;
+    color:#c0a06a;
+    letter-spacing:6px;
+    font-weight:400;
+    margin-bottom:24px;
+    text-transform:uppercase;
+}
+#intro p {
+    font-size:13px; line-height:1.75;
+    color:#d6c8a4;
+    max-width:340px;
+    margin-bottom:10px;
+}
+#intro p em { color:#f0d890; font-style:normal; }
+#startbtn {
+    margin-top:22px;
+    padding:11px 26px;
+    font-size:12px; letter-spacing:3px;
+    background:transparent;
+    color:#f0d890;
+    border:1px solid #c0a06a;
+    border-radius:3px;
+    cursor:pointer;
+    transition:all 0.3s;
+    font-family:inherit;
+}
+#startbtn:hover, #startbtn:active {
+    background:#c0a06a; color:#1a120a;
+    box-shadow:0 0 22px rgba(192,160,106,0.5);
+}
+
+/* Outro overlay */
+#outro {
+    position:absolute; inset:0;
+    z-index:40;
+    display:none; flex-direction:column;
+    align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at 50% 50%, rgba(60,40,20,0.7) 0%, rgba(6,4,2,0.92) 75%);
+    text-align:center;
+    padding:24px;
+    opacity:0;
+    transition:opacity 0.8s;
+}
+#outro.show { display:flex; opacity:1; }
+#outro h2 {
+    font-family:Georgia, serif;
+    font-size:22px; color:#f8e8b4; letter-spacing:3px;
+    margin-bottom:14px;
+    text-shadow:0 0 16px rgba(248,232,180,0.4);
+}
+#outro p { font-size:12px; color:#c8b080; line-height:1.7; max-width:340px; }
+#outro p em { color:#f0d890; font-style:normal; }
+#outroBtn {
+    margin-top:18px;
+    padding:9px 22px;
+    font-size:11px; letter-spacing:2.5px;
+    background:transparent;
+    color:#e0c890;
+    border:1px solid #c0a06a;
+    border-radius:3px;
+    cursor:pointer;
+    font-family:inherit;
+}
+
+@media (max-width:380px) {
+    #intro h1 { font-size:24px; }
+    #intro h1 .yr { font-size:30px; }
+    #card-body { font-size:12px; }
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="room"></div>
+  <div id="floor"></div>
+  <canvas id="canvas"></canvas>
+
+  <div id="hud">
+    <div id="date">
+      <div data-i18n="dateLine1">1666年・夏</div>
+      <div class="y" data-i18n="dateLine2">Woolsthorpe Manor</div>
+    </div>
+    <div id="lang">JP / EN</div>
+  </div>
+
+  <div id="stagebar">
+    <div class="stagedot" id="dot1"></div>
+    <div class="stagedot" id="dot2"></div>
+    <div class="stagedot" id="dot3"></div>
+    <div class="stagedot" id="dot4"></div>
+  </div>
+
+  <div id="card">
+    <div id="card-title" data-i18n="t0">プロローグ</div>
+    <div id="card-body" data-i18n="b0">準備中</div>
+  </div>
+
+  <div id="freebar">
+    <div class="fbtn" id="addPrism" data-i18n="addPrism">+ プリズム</div>
+    <div class="fbtn" id="resetBtn" data-i18n="resetBtn">最初から</div>
+  </div>
+
+  <div id="intro">
+    <h1>プリズム<br><span class="yr">1666</span></h1>
+    <h2 data-i18n="introSub">Newton · Annus Mirabilis</h2>
+    <p data-i18n="introP1"><em>1665年、ロンドンに大ペスト</em>。ケンブリッジ大は閉鎖され、22歳のアイザック・ニュートンは故郷ウールスソープへ帰る。</p>
+    <p data-i18n="introP2">実家の<em>窓のシャッター</em>に小さな穴をあけ、入った一筋の太陽光を<em>三角ガラス(プリズム)</em>に当てた——壁に、虹が現れた。</p>
+    <p data-i18n="introP3">「色はプリズムが<em>つくる</em>のではなく、白い光に<em>もとから</em>含まれる」。光学の出発点。</p>
+    <button id="startbtn" data-i18n="start">▶ START</button>
+  </div>
+
+  <div id="outro">
+    <h2 data-i18n="outroH">Annus Mirabilis 完了</h2>
+    <p data-i18n="outroP"><em>1665-1666</em>、ペスト禍の2年で、ニュートンは<em>万有引力 / 微積分 / 光学</em>を着想した——のちにこれを「奇跡の年」と呼ぶ。<br><br>君もいま、その実験を再現した。<br><br>自由にプリズムを動かしてみよう。</p>
+    <button id="outroBtn" data-i18n="outroBtn">▶ 自由に遊ぶ</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ───────── language ─────────
+const I18N = {
+  ja: {
+    dateLine1: '1666年・夏',
+    dateLine2: 'Woolsthorpe Manor',
+    introSub: 'Newton · Annus Mirabilis',
+    introP1: '<em>1665年、ロンドンに大ペスト</em>。ケンブリッジ大は閉鎖され、22歳のアイザック・ニュートンは故郷ウールスソープへ帰る。',
+    introP2: '実家の<em>窓のシャッター</em>に小さな穴をあけ、入った一筋の太陽光を<em>三角ガラス(プリズム)</em>に当てた——壁に、虹が現れた。',
+    introP3: '「色はプリズムが<em>つくる</em>のではなく、白い光に<em>もとから</em>含まれる」。光学の出発点。',
+    start: '▶ START',
+    addPrism: '+ プリズム',
+    resetBtn: '最初から',
+    outroH: 'Annus Mirabilis 完了',
+    outroP: '<em>1665-1666</em>、ペスト禍の2年で、ニュートンは<em>万有引力 / 微積分 / 光学</em>を着想した——のちにこれを「奇跡の年」と呼ぶ。<br><br>君もいま、その実験を再現した。<br><br>自由にプリズムを動かしてみよう。',
+    outroBtn: '▶ 自由に遊ぶ',
+    s1Title: '① シャッターを 開ける',
+    s1Body: '部屋は <em>暗い</em>。<em>シャッター</em>をタップして、太陽光を一筋だけ通そう。<small>※ ニュートンは1666年、シャッターに小さな穴をあけた。</small>',
+    s2Title: '② プリズムを 光に置く',
+    s2Body: '床の <em>三角ガラス(プリズム)</em> を、光の上にドラッグ。壁に <em>虹</em>が現れる——光が <em>7色に分かれた</em>。<small>※ 当時は「プリズムが色を加えた」と信じられていた。</small>',
+    s3Title: '③ 色を1つだけ 切りだす',
+    s3Body: '<em>カード</em>のスリットを動かして、虹の中から <em>1色だけ</em>を通す。その光をもう一つのプリズムに通しても… <em>色は変わらない</em>。<small>※ Newton, "Experimentum Crucis" (1666). 色は光に固有の性質。</small>',
+    s4Title: '④ 白に 戻す',
+    s4Body: '虹の前に <em>逆向きのプリズム</em>を置こう。7色は <em>1本</em>に再合成され——<em>白色光</em>が壁に映る。<small>※ 「白い光に色がもともと含まれる」ことの最終証明。</small>',
+    free: 'プリズム1666 · Free Play',
+    freeBody: '指で <em>プリズムを動かして</em>。<em>+ プリズム</em>でガラスを増やせる。',
+  },
+  en: {
+    dateLine1: 'Summer · 1666',
+    dateLine2: 'Woolsthorpe Manor',
+    introSub: 'Newton · Annus Mirabilis',
+    introP1: '<em>1665. The Great Plague of London.</em> Cambridge closes; the 22-year-old Isaac Newton returns to the family farm at Woolsthorpe.',
+    introP2: 'He cuts a small hole in the <em>window shutter</em>, lets in a single ray of sun, and aims it at a <em>glass prism</em> — a rainbow appears on the wall.',
+    introP3: '"Color is not <em>created</em> by the prism — white light <em>already contains</em> it." The birth of optics.',
+    start: '▶ START',
+    addPrism: '+ PRISM',
+    resetBtn: 'RESTART',
+    outroH: 'Annus Mirabilis · Done',
+    outroP: 'In <em>1665-1666</em>, plague-bound at home, Newton conceived <em>gravitation, calculus, and optics</em> — later called his "year of wonders."<br><br>You just replayed the optics part.<br><br>Now play freely with prisms.',
+    outroBtn: '▶ FREE PLAY',
+    s1Title: '① OPEN THE SHUTTER',
+    s1Body: 'The room is <em>dark</em>. Tap the <em>shutter</em> to let through a single beam of sunlight.<small>※ In 1666, Newton drilled a small hole through his shutter.</small>',
+    s2Title: '② PLACE THE PRISM IN THE BEAM',
+    s2Body: 'Drag the <em>glass triangle (prism)</em> from the floor into the path of the beam. A <em>rainbow</em> spreads on the wall — light has split into <em>seven colors</em>.<small>※ It was widely believed the prism <em>added</em> color.</small>',
+    s3Title: '③ ISOLATE A SINGLE COLOR',
+    s3Body: 'Move the <em>card</em> to let only <em>one color</em> through. Pass it through a second prism: <em>the color does not change</em>.<small>※ Newton, "Experimentum Crucis" (1666). Color is a property of light, not glass.</small>',
+    s4Title: '④ RECOMBINE TO WHITE',
+    s4Body: 'Place an <em>inverted prism</em> after the rainbow. The seven colors merge back into <em>one</em> — <em>white light</em> on the wall.<small>※ Final proof: white light already contained the colors.</small>',
+    free: 'Prism 1666 · Free Play',
+    freeBody: 'Drag the <em>prisms</em> with your finger. <em>+ PRISM</em> to add more glass.',
+  }
+};
+let LANG = (navigator.language || 'ja').toLowerCase().startsWith('ja') ? 'ja' : 'en';
+
+function applyLang() {
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    if (I18N[LANG] && I18N[LANG][k] !== undefined) {
+      el.innerHTML = I18N[LANG][k];
+    }
+  });
+  // current card content
+  setStageCard();
+}
+document.getElementById('lang').addEventListener('click', () => {
+  LANG = (LANG === 'ja') ? 'en' : 'ja';
+  applyLang();
+});
+
+// ───────── canvas ─────────
+const cv = document.getElementById('canvas');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  cv.width = W * DPR;
+  cv.height = H * DPR;
+  cv.style.width = W + 'px';
+  cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  layout();
+}
+window.addEventListener('resize', resize);
+
+// ───────── world geometry ─────────
+// the room: window on the left, wall on the right
+let beamY = 0;          // height of the sunbeam
+let beamX1 = 0;         // window slot x
+let wallX = 0;          // right wall x
+let prism = null;       // {x,y,size, angle (rotation in rad), inverted}
+let prism2 = null;      // second prism (for stages 3,4 and free)
+let card = null;        // {x, y, slitY, slitH} — for stage 3
+let prisms = [];        // free play
+
+let stage = 0; // 0=intro, 1=open shutter, 2=place prism, 3=card+prism2, 4=invert prism2, 5=free
+let shutterOpen = 0;    // 0..1 animated
+let prismDocked = true; // initially on the floor
+let prism2Docked = true;
+let cardActive = false;
+
+function layout() {
+  // window's right edge / where the beam emerges
+  beamX1 = Math.round(W * 0.18);
+  wallX  = Math.round(W * 0.94);
+  beamY  = Math.round(H * 0.50);
+  // dock positions for prism (on the floor, lower-center)
+  const ps = Math.min(W, H) * 0.13;
+  if (prism === null) {
+    prism = { x: Math.round(W*0.30), y: Math.round(H*0.80), size: ps, angle: 0, inverted: false, dockX: Math.round(W*0.30), dockY: Math.round(H*0.80) };
+  } else {
+    prism.dockX = Math.round(W*0.30); prism.dockY = Math.round(H*0.80);
+    prism.size = ps;
+  }
+  if (prism2 === null) {
+    prism2 = { x: Math.round(W*0.65), y: Math.round(H*0.80), size: ps, angle: 0, inverted: false, dockX: Math.round(W*0.65), dockY: Math.round(H*0.80) };
+  } else {
+    prism2.dockX = Math.round(W*0.65); prism2.dockY = Math.round(H*0.80);
+    prism2.size = ps;
+  }
+  if (card === null) {
+    card = { x: Math.round(W*0.5), y: beamY, slitH: 22, w: Math.round(W*0.22), h: Math.round(H*0.16), active: false };
+  } else {
+    card.w = Math.round(W*0.22);
+    card.h = Math.round(H*0.16);
+    card.slitH = 22;
+  }
+}
+
+// ───────── shutter / window ─────────
+const shutterW = 0; // computed in draw
+
+// shutter-window geometry helpers (must match drawWindow)
+function windowRect() {
+  const sw = Math.min(beamX1 - 6, Math.max(80, W*0.16));
+  const sh = Math.max(220, H*0.46);
+  const sx = beamX1 - sw - 4;
+  const sy = beamY - sh/2;
+  return { sx, sy, sw, sh };
+}
+// hit-test the shutter rectangle (around the window)
+function hitShutter(px, py) {
+  const { sx, sy, sw, sh } = windowRect();
+  // generous tap area
+  return px >= sx - 6 && px <= sx + sw + 14 && py >= sy - 8 && py <= sy + sh + 8;
+}
+
+// ───────── colors / wavelengths ─────────
+// 7 colors with refractive index variation in glass (n_red ≈ 1.514, n_violet ≈ 1.534)
+// We approximate per-color deflection angle directly.
+const SPECTRUM = [
+  { name:'red',    rgb:'255, 30, 30',   wl:700, dn:0.000 },
+  { name:'orange', rgb:'255, 130, 30',  wl:620, dn:0.0033 },
+  { name:'yellow', rgb:'255, 230, 50',  wl:580, dn:0.0066 },
+  { name:'green',  rgb:'80, 230, 80',   wl:530, dn:0.011 },
+  { name:'cyan',   rgb:'70, 200, 240',  wl:490, dn:0.014 },
+  { name:'blue',   rgb:'70, 110, 255',  wl:460, dn:0.017 },
+  { name:'violet', rgb:'180, 70, 255',  wl:410, dn:0.020 },
+];
+
+// ───────── render helpers ─────────
+function drawWindow() {
+  // window frame on left
+  const { sx, sy, sw, sh } = windowRect();
+
+  // outer frame (wood)
+  ctx.fillStyle = '#1a0f06';
+  ctx.fillRect(sx-3, sy-3, sw+6, sh+6);
+  // window opening (sky behind)
+  const skyOpen = shutterOpen;
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fillRect(sx, sy, sw, sh);
+  if (skyOpen > 0.001) {
+    const grad = ctx.createLinearGradient(sx, sy, sx + sw, sy);
+    grad.addColorStop(0, `rgba(255, 240, 200, ${0.85 * skyOpen})`);
+    grad.addColorStop(1, `rgba(255, 220, 160, ${0.55 * skyOpen})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx, sy, sw, sh);
+    // distant landscape (very faint)
+    ctx.fillStyle = `rgba(80, 100, 90, ${0.45*skyOpen})`;
+    ctx.fillRect(sx, sy + sh*0.62, sw, sh*0.10);
+  }
+
+  // shutter panels (left + right)
+  const halfW = sw/2;
+  const openShift = halfW * skyOpen;
+  drawShutterPanel(sx - openShift, sy, halfW, sh, true);
+  drawShutterPanel(sx + halfW + openShift, sy, halfW, sh, false);
+
+  // hole in the right shutter (small slit) — visible when nearly closed
+  // The "hole" produces the beam regardless, but visually the small notch is on the closed shutter overlap
+  // pinhole indicator
+  if (skyOpen > 0.05 && skyOpen < 0.95) {
+    ctx.fillStyle = 'rgba(255,250,180,0.8)';
+    ctx.beginPath();
+    ctx.arc(sx + sw/2, beamY, 2.5, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  // window cross frame
+  ctx.strokeStyle = '#2a1810';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(sx, beamY); ctx.lineTo(sx + sw, beamY);
+  ctx.moveTo(sx + sw/2, sy); ctx.lineTo(sx + sw/2, sy + sh);
+  ctx.stroke();
+}
+
+function drawShutterPanel(x, y, w, h, isLeft) {
+  // wood panel
+  const grad = ctx.createLinearGradient(x, y, x, y+h);
+  grad.addColorStop(0, '#3a2410');
+  grad.addColorStop(0.5, '#2a1808');
+  grad.addColorStop(1, '#1a1006');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+  // wood grain
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 4; i++) {
+    const yy = y + h * (0.18 + 0.21 * i);
+    ctx.beginPath();
+    ctx.moveTo(x+2, yy);
+    ctx.bezierCurveTo(x + w*0.3, yy+2, x + w*0.7, yy-2, x + w - 2, yy);
+    ctx.stroke();
+  }
+  // panel border
+  ctx.strokeStyle = 'rgba(255,200,140,0.10)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x+2, y+2, w-4, h-4);
+}
+
+function drawBeamPath() {
+  // Compute light path: from window through any prisms to wall.
+  // We trace 8 wavelengths (1 white + 7 colors after first prism).
+  // For simplicity: white beam goes from window to first hit (prism in beam, or wall),
+  // then refracts to 7 colors, each color may refract again on second prism.
+
+  if (shutterOpen < 0.06) return;
+
+  const beamIntensity = Math.min(1, (shutterOpen - 0.05) * 1.2);
+
+  // beam start
+  const sx = beamX1;
+  const sy = beamY;
+
+  // 1) does first prism intersect the white beam?
+  const p1 = prismHit(prism, sx, sy, 1, 0);
+  let segments = []; // each: {x1,y1,x2,y2,color,alpha,width}
+
+  if (!p1) {
+    // beam goes straight to wall (or edge of canvas)
+    segments.push(seg(sx, sy, wallX, sy, '255,250,210', 0.95 * beamIntensity, 4));
+    drawSegments(segments);
+    drawWallSpotWhite(beamY, beamIntensity);
+    return;
+  }
+
+  // beam travels white from window to prism entry
+  segments.push(seg(sx, sy, p1.entry.x, p1.entry.y, '255,250,210', 0.95 * beamIntensity, 4));
+
+  // each spectrum color exits at slightly different angle
+  // The exit point is at p1.exit (we'll compute per-color exit)
+  // Use small per-color angular dispersion centered around an upward deflection
+  const baseDeflect = 0.18; // radians, base downward deflection from prism (upright triangle)
+  // Now: with apex up, light entering left exits right side and bends downward.
+  // Each color deflects more (violet > red).
+
+  // For each color, simulate:
+  //   - entry to prism (white) [already drawn]
+  //   - inside prism: from entry to exit
+  //   - exit angle: 1, 0 rotated by (baseDeflect + dn * scale)
+  // Compute exit point on right face for each.
+  // Simplification: all colors exit at p1.exit (single exit point), but at different angles.
+
+  for (const c of SPECTRUM) {
+    // exit angle from horizontal (positive = downward in screen y-axis)
+    const ang = baseDeflect + c.dn * 14; // scale for visual effect
+    // direction
+    const dx = Math.cos(ang);
+    const dy = Math.sin(ang);
+
+    // card slit blocking: check whether this ray's y at card.x is within the slit
+    let blockedAtCard = null; // x where blocked, or null
+    if (card.active) {
+      const tCard = (card.x - p1.exit.x) / dx;
+      if (tCard > 0) {
+        const yAtCard = p1.exit.y + dy * tCard;
+        if (Math.abs(yAtCard - card.y) > card.slitH / 2 &&
+            Math.abs(yAtCard - card.y) < card.h / 2) {
+          // ray hits card body → block. draw up to a bit before card front
+          blockedAtCard = { x: card.x - card.w/2, y: p1.exit.y + dy * ((card.x - card.w/2 - p1.exit.x) / dx) };
+        }
+      }
+    }
+    if (blockedAtCard) {
+      segments.push(seg(p1.exit.x, p1.exit.y, blockedAtCard.x, blockedAtCard.y, c.rgb, 0.7 * beamIntensity, 2));
+      continue;
+    }
+
+    // does this colored ray hit prism2?
+    const p2 = prismHit(prism2, p1.exit.x, p1.exit.y, dx, dy);
+
+    if (!p2) {
+      // ray straight to wall
+      const t = (wallX - p1.exit.x) / dx;
+      const ex = wallX, ey = p1.exit.y + dy * t;
+      segments.push(seg(p1.exit.x, p1.exit.y, ex, ey, c.rgb, 0.85 * beamIntensity, 2.5));
+      drawWallSpot(ex, ey, c.rgb, beamIntensity * 0.95);
+      continue;
+    }
+
+    // ray enters prism2 at p2.entry; inside (drawn as ray)
+    segments.push(seg(p1.exit.x, p1.exit.y, p2.entry.x, p2.entry.y, c.rgb, 0.85 * beamIntensity, 2.5));
+
+    // After second prism: behavior depends on prism2.inverted
+    // if inverted: each color's deflection is reversed → colors converge back near horizontal
+    // For game we want recombination: rays converge to a single horizontal exit
+    let outDx, outDy, targetY;
+    if (prism2.inverted) {
+      // recombine: all rays converge to (wallX, beamY)
+      const dx2 = wallX - p2.exit.x;
+      const dy2 = beamY - p2.exit.y;
+      const len = Math.hypot(dx2, dy2);
+      outDx = dx2 / len; outDy = dy2 / len;
+      targetY = beamY;
+    } else {
+      // upright second prism → bends each color further (single color through prism stays the same color)
+      const ang2 = ang + 0.18;
+      outDx = Math.cos(ang2); outDy = Math.sin(ang2);
+      targetY = null;
+    }
+    if (outDx > 0.01) {
+      const t = (wallX - p2.exit.x) / outDx;
+      if (t > 0 && t < W*2) {
+        const ex = wallX, ey = (targetY !== null) ? targetY : (p2.exit.y + outDy * t);
+        segments.push(seg(p2.exit.x, p2.exit.y, ex, ey, c.rgb, 0.8 * beamIntensity, 2.5));
+        drawWallSpot(ex, ey, c.rgb, beamIntensity);
+      }
+    }
+  }
+
+  drawSegments(segments);
+
+  // emphasize recombined white spot when prism2 is inverted and roughly in the rainbow path
+  if (prism2.inverted && prism2.visible &&
+      prism2.x > prism.x + prism.size * 0.6 &&
+      Math.abs(prism2.y - beamY) < prism.size * 1.5) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(wallX, beamY, 0, wallX, beamY, 44);
+    g.addColorStop(0, 'rgba(255, 250, 220, 0.95)');
+    g.addColorStop(0.35, 'rgba(255, 240, 180, 0.6)');
+    g.addColorStop(1, 'rgba(255, 240, 180, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(wallX - 50, beamY - 50, 100, 100);
+    ctx.restore();
+  }
+}
+
+function seg(x1,y1,x2,y2, rgb, alpha, width) {
+  return {x1,y1,x2,y2, color:rgb, alpha, width};
+}
+function drawSegments(arr) {
+  // additive blending for the bright look
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const s of arr) {
+    // glow
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(${s.color}, ${s.alpha * 0.25})`;
+    ctx.lineWidth = s.width * 4;
+    ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+    // core
+    ctx.strokeStyle = `rgba(${s.color}, ${s.alpha})`;
+    ctx.lineWidth = s.width;
+    ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawWallSpot(x, y, rgb, alpha) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const r = 22;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${rgb}, ${0.85 * alpha})`);
+  g.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r*2, r*2);
+  ctx.restore();
+}
+function drawWallSpotWhite(y, alpha) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const r = 26;
+  const g = ctx.createRadialGradient(wallX, y, 0, wallX, y, r);
+  g.addColorStop(0, `rgba(255, 240, 200, ${0.9*alpha})`);
+  g.addColorStop(1, `rgba(255, 240, 200, 0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(wallX - r, y - r, r*2, r*2);
+  ctx.restore();
+}
+
+// Triangle prism geometry
+// upright (apex up): vertices A(top), B(bottom-left), C(bottom-right)
+// inverted (apex down): A(bottom), B(top-left), C(top-right)
+function prismVerts(p) {
+  const s = p.size;
+  const cx = p.x, cy = p.y;
+  if (!p.inverted) {
+    return [
+      { x: cx,         y: cy - s*0.65 },     // apex (top)
+      { x: cx - s*0.6, y: cy + s*0.45 },     // bottom-left
+      { x: cx + s*0.6, y: cy + s*0.45 },     // bottom-right
+    ];
+  } else {
+    return [
+      { x: cx,         y: cy + s*0.65 },     // apex (bottom)
+      { x: cx - s*0.6, y: cy - s*0.45 },     // top-left
+      { x: cx + s*0.6, y: cy - s*0.45 },     // top-right
+    ];
+  }
+}
+
+function drawPrism(p, opts) {
+  if (!p.visible) return;
+  const v = prismVerts(p);
+  ctx.save();
+  // prism glow (when in beam)
+  if (opts && opts.glow) {
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size*1.4);
+    g.addColorStop(0, 'rgba(255,240,200,0.18)');
+    g.addColorStop(1, 'rgba(255,240,200,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(p.x - p.size*1.4, p.y - p.size*1.4, p.size*2.8, p.size*2.8);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  // glass body
+  ctx.beginPath();
+  ctx.moveTo(v[0].x, v[0].y);
+  ctx.lineTo(v[1].x, v[1].y);
+  ctx.lineTo(v[2].x, v[2].y);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(p.x - p.size, p.y, p.x + p.size, p.y);
+  grad.addColorStop(0, 'rgba(180, 220, 240, 0.20)');
+  grad.addColorStop(0.5, 'rgba(220, 240, 250, 0.32)');
+  grad.addColorStop(1, 'rgba(160, 200, 230, 0.20)');
+  ctx.fillStyle = grad;
+  ctx.fill();
+  // edges
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // tiny highlight along left edge
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(v[0].x + 1, v[0].y + 2);
+  ctx.lineTo(v[1].x + 1, v[1].y - 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// returns hit info if a ray (from sx,sy in direction dx,dy) intersects the prism left face
+// and the corresponding exit on right face; otherwise null
+function prismHit(p, sx, sy, dx, dy) {
+  if (!p.visible) return null;
+  const v = prismVerts(p);
+  // For simplicity, treat the prism as a vertical-ish band:
+  // entry plane = vertical line at p.x - p.size*0.3 between top and bottom
+  // exit plane = vertical line at p.x + p.size*0.3 between top and bottom
+  // The y-bounds depend on inversion.
+
+  const halfW = p.size * 0.55;
+  const halfH = p.size * 0.55;
+  const top = p.y - halfH;
+  const bot = p.y + halfH;
+
+  if (dx === 0) return null;
+  const tEnter = (p.x - halfW - sx) / dx;
+  if (tEnter < 0) return null;
+  const ey = sy + dy * tEnter;
+  if (ey < top || ey > bot) return null;
+  const tExit = (p.x + halfW - sx) / dx;
+  if (tExit < 0) return null;
+  const xy = sy + dy * tExit;
+  if (xy < top || xy > bot) return null;
+  return {
+    entry: { x: p.x - halfW, y: ey },
+    exit:  { x: p.x + halfW, y: xy },
+  };
+}
+
+// Card with slit (stage 3)
+function drawCard() {
+  if (!card.active) return;
+  const w = card.w, h = card.h;
+  const x = card.x - w/2, y = card.y - h/2;
+  ctx.save();
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(x+3, y+5, w, h);
+  // body
+  ctx.fillStyle = '#a89060';
+  ctx.fillRect(x, y, w, h);
+  // texture
+  ctx.fillStyle = 'rgba(0,0,0,0.10)';
+  for (let i=0;i<6;i++) ctx.fillRect(x, y + (h/6)*i + (h/12), w, 1);
+  // slit (gap)
+  const slitH = card.slitH;
+  ctx.clearRect(x, card.y - slitH/2, w, slitH);
+  // slit edges
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(x, card.y - slitH/2 - 1, w, 1);
+  ctx.fillRect(x, card.y + slitH/2,     w, 1);
+  // border
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+}
+
+// Card crops the spectrum to one color band on its way to prism2
+// We approximate by clipping each color ray that doesn't pass through the slit.
+// Implementation: after first prism, between prism1 and prism2, each ray crosses x=card.x at some y.
+// Block (don't draw) any ray whose y at that x is outside the slit.
+function applyCardBlocking() {
+  if (!card.active) return;
+  // We'll redraw with masking: easiest is to draw a black rectangle on the card area
+  // with a slit cutout. Since light rendering uses additive blending, drawing dark over
+  // it would not work. Instead, the rendering loop checks beforeDraw whether the ray
+  // crosses the card slit. We handle that in drawBeamPath via a check.
+}
+
+// ───────── stages logic ─────────
+function setStage(s) {
+  stage = s;
+  // visibility & state by stage
+  prism.visible = (s >= 2);
+  prism2.visible = (s >= 3);
+  // card only active in stage 3 (slit experiment); stage 4 removes it for clean recombination
+  card.active = (s === 3);
+  // shutter open target: closed in stage 0+1 (user must tap), open from stage 2 on
+  if (s <= 1) {
+    // do nothing — keep shutterTarget as set; stage 1 starts with 0 and tap raises it
+  } else {
+    shutterTarget = 1;
+  }
+  // prism2 inverted
+  prism2.inverted = (s >= 4);
+  // dot styles
+  for (let i=1;i<=4;i++) {
+    const el = document.getElementById('dot'+i);
+    el.classList.remove('active','done');
+    if (i < s) el.classList.add('done');
+    else if (i === s) el.classList.add('active');
+  }
+  // free play UI
+  document.getElementById('freebar').classList.toggle('show', s === 5);
+  setStageCard();
+}
+function setStageCard() {
+  const cardEl = document.getElementById('card');
+  const t = document.getElementById('card-title');
+  const b = document.getElementById('card-body');
+  const L = I18N[LANG];
+  if (stage === 0) { cardEl.classList.add('hide'); return; }
+  cardEl.classList.remove('hide');
+  if (stage === 1) { t.textContent = L.s1Title; b.innerHTML = L.s1Body; }
+  else if (stage === 2) { t.textContent = L.s2Title; b.innerHTML = L.s2Body; }
+  else if (stage === 3) { t.textContent = L.s3Title; b.innerHTML = L.s3Body; }
+  else if (stage === 4) { t.textContent = L.s4Title; b.innerHTML = L.s4Body; }
+  else if (stage === 5) { t.textContent = L.free; b.innerHTML = L.freeBody; }
+}
+
+// ───────── interaction ─────────
+let drag = null; // {kind, idx?, dx, dy}
+function pointerPos(e) {
+  const r = cv.getBoundingClientRect();
+  const t = (e.touches && e.touches[0]) || e;
+  return { x: t.clientX - r.left, y: t.clientY - r.top };
+}
+function onDown(e) {
+  e.preventDefault();
+  const { x, y } = pointerPos(e);
+  // free play: hit any prism in prisms[]
+  if (stage === 5) {
+    for (let i = prisms.length - 1; i >= 0; i--) {
+      if (insidePrismHit(prisms[i], x, y)) { drag = { kind:'free', idx:i, dx:x-prisms[i].x, dy:y-prisms[i].y }; return; }
+    }
+    // also primary prism
+    if (insidePrismHit(prism, x, y)) { drag = { kind:'p1', dx:x-prism.x, dy:y-prism.y }; return; }
+    if (insidePrismHit(prism2, x, y)) { drag = { kind:'p2', dx:x-prism2.x, dy:y-prism2.y }; return; }
+    return;
+  }
+  // stage 1: tap shutter
+  if (stage === 1 && hitShutter(x, y)) {
+    shutterTarget = 1;
+    return;
+  }
+  // stage 2,3,4: drag prism1
+  if ((stage >= 2) && insidePrismHit(prism, x, y)) {
+    drag = { kind:'p1', dx:x-prism.x, dy:y-prism.y }; return;
+  }
+  // stage 3,4: drag prism2
+  if ((stage >= 3) && insidePrismHit(prism2, x, y)) {
+    drag = { kind:'p2', dx:x-prism2.x, dy:y-prism2.y }; return;
+  }
+  // stage 3,4: drag card (anywhere along its body)
+  if ((stage === 3 || stage === 4) && card.active && insideCardHit(x, y)) {
+    drag = { kind:'card', dx:x-card.x, dy:y-card.y }; return;
+  }
+  // stage 4: tap on prism2 to flip
+  if (stage === 4 && near(prism2, x, y, 30)) {
+    prism2.inverted = !prism2.inverted; return;
+  }
+}
+function onMove(e) {
+  if (!drag) return;
+  e.preventDefault();
+  const { x, y } = pointerPos(e);
+  if (drag.kind === 'p1') { prism.x = x - drag.dx; prism.y = y - drag.dy; clampPrism(prism); checkProgress(); }
+  else if (drag.kind === 'p2') { prism2.x = x - drag.dx; prism2.y = y - drag.dy; clampPrism(prism2); checkProgress(); }
+  else if (drag.kind === 'card') { card.x = x - drag.dx; card.y = y - drag.dy; clampCard(); checkProgress(); }
+  else if (drag.kind === 'free') {
+    const p = prisms[drag.idx];
+    p.x = x - drag.dx; p.y = y - drag.dy; clampPrism(p);
+  }
+}
+function onUp(e) {
+  if (drag) drag = null;
+}
+function near(p, x, y, r) {
+  return Math.hypot(p.x - x, p.y - y) < r;
+}
+function insidePrismHit(p, x, y) {
+  if (!p.visible) return false;
+  return Math.hypot(p.x - x, p.y - y) < p.size * 0.85;
+}
+function insideCardHit(x, y) {
+  return Math.abs(x - card.x) < card.w/2 && Math.abs(y - card.y) < card.h/2;
+}
+function clampPrism(p) {
+  const m = p.size * 0.7;
+  p.x = Math.max(beamX1 + 30, Math.min(wallX - 40, p.x));
+  p.y = Math.max(20 + p.size, Math.min(H - p.size - 6, p.y));
+}
+function clampCard() {
+  card.x = Math.max(prism.x + 40, Math.min(prism2.x - 40, card.x));
+  card.y = Math.max(40, Math.min(H - 40, card.y));
+}
+
+cv.addEventListener('mousedown', onDown);
+cv.addEventListener('mousemove', onMove);
+cv.addEventListener('mouseup', onUp);
+cv.addEventListener('touchstart', onDown, { passive:false });
+cv.addEventListener('touchmove', onMove, { passive:false });
+cv.addEventListener('touchend', onUp);
+// also intercept stage clicks (for shutter tap)
+document.getElementById('stage').addEventListener('click', (e) => {
+  if (e.target.tagName === 'BUTTON' || e.target.id === 'lang') return;
+  // forward to onDown in a click manner
+  if (stage === 1) {
+    const r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (hitShutter(x, y)) shutterTarget = 1;
+  }
+});
+
+// ───────── progression ─────────
+let shutterTarget = 0;
+function checkProgress() {
+  if (window.__suppressProgress) return;
+  // S1: shutter open → S2
+  if (stage === 1 && shutterOpen > 0.95) {
+    setStage(2);
+  }
+  // S2: prism in beam → S3
+  if (stage === 2) {
+    const inBeam = prismHit(prism, beamX1, beamY, 1, 0);
+    if (inBeam) {
+      // hold 1s
+      if (!stage2Time) stage2Time = performance.now();
+      else if (performance.now() - stage2Time > 1100) setStage(3);
+    } else {
+      stage2Time = 0;
+    }
+  }
+  // S3: card.x between prism1 and prism2, and prism2 in some color path
+  if (stage === 3) {
+    const cardOK = card.x > prism.x + 20 && card.x < prism2.x - 20 && Math.abs(card.y - beamY) < H * 0.4;
+    // prism2 should be roughly in path of one of the colors (i.e., positioned right of card)
+    const p2OK = prism2.x > card.x + 30 && Math.abs(prism2.y - beamY) < H * 0.45;
+    if (cardOK && p2OK) {
+      if (!stage3Time) stage3Time = performance.now();
+      else if (performance.now() - stage3Time > 1500) setStage(4);
+    } else stage3Time = 0;
+  }
+  // S4: prism2 inverted and behind first prism path → recombination
+  if (stage === 4) {
+    const ok = prism2.inverted && prism2.x > prism.x + prism.size * 1.3 && Math.abs(prism2.y - beamY) < H * 0.45;
+    if (ok) {
+      if (!stage4Time) stage4Time = performance.now();
+      else if (performance.now() - stage4Time > 1700) finishStages();
+    } else stage4Time = 0;
+  }
+}
+let stage2Time = 0, stage3Time = 0, stage4Time = 0;
+
+function finishStages() {
+  setStage(5);
+  document.getElementById('outro').classList.add('show');
+  setTimeout(() => {
+    document.getElementById('outroBtn').addEventListener('click', () => {
+      document.getElementById('outro').classList.remove('show');
+    }, { once:true });
+  }, 50);
+}
+
+// ───────── free play ─────────
+document.getElementById('addPrism').addEventListener('click', () => {
+  const np = {
+    x: Math.round(W*0.5), y: Math.round(H*0.5),
+    size: Math.min(W,H)*0.10,
+    angle: 0,
+    inverted: false,
+    visible: true,
+    dockX: W*0.5, dockY: H*0.5,
+  };
+  prisms.push(np);
+});
+document.getElementById('resetBtn').addEventListener('click', () => {
+  prisms = [];
+  prism.x = prism.dockX; prism.y = prism.dockY;
+  prism2.x = prism2.dockX; prism2.y = prism2.dockY;
+  prism.inverted = false; prism2.inverted = false;
+  card.x = W/2; card.y = beamY;
+  shutterTarget = 0; shutterOpen = 0;
+  setStage(1);
+  document.getElementById('outro').classList.remove('show');
+});
+
+// ───────── intro / start ─────────
+document.getElementById('startbtn').addEventListener('click', () => {
+  document.getElementById('intro').classList.add('hide');
+  setTimeout(() => { document.getElementById('intro').style.display = 'none'; }, 700);
+  shutterTarget = 0; shutterOpen = 0;
+  setStage(1);
+});
+
+// URL ?gif= to skip directly into the gameplay (for thumbnail capture)
+const _params = new URLSearchParams(location.search);
+const _gifMode = _params.has('gif');
+const _gifStage = _gifMode ? (parseInt(_params.get('gif'), 10) || 2) : 0;
+
+// ───────── main loop ─────────
+function tick() {
+  // animate shutter
+  shutterOpen += (shutterTarget - shutterOpen) * 0.06;
+  // motes
+  // (skipped)
+
+  // clear & draw
+  ctx.clearRect(0, 0, W, H);
+  // back wall vertical line (right side)
+  drawWall();
+  drawWindow();
+
+  // free play: render extra prisms
+  if (stage === 5) {
+    for (const p of prisms) drawPrism(p, { glow:true });
+  }
+  drawPrism(prism, { glow: stage >= 2 });
+  drawPrism(prism2, { glow: stage >= 3 });
+
+  drawBeamPath();
+  drawBeamPathFreePlay();
+  drawCard();
+
+  // refraction trigger
+  if (stage === 1 && shutterOpen > 0.95) checkProgress();
+  if (stage === 2) checkProgress();
+  if (stage === 3 || stage === 4) checkProgress();
+
+  requestAnimationFrame(tick);
+}
+
+function drawWall() {
+  // back wall (where light projects) — slight texture
+  const g = ctx.createLinearGradient(wallX - 2, 0, W, 0);
+  g.addColorStop(0, '#1a1208');
+  g.addColorStop(1, '#0a0604');
+  ctx.fillStyle = g;
+  ctx.fillRect(wallX - 2, 0, W - wallX + 4, H);
+  // wall texture
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
+  for (let i = 0; i < H; i += 28) {
+    ctx.fillRect(wallX, i, W - wallX, 1);
+  }
+}
+
+// In free play, render extra prisms' refraction.
+// To keep it simple and fast: each free-play prism that's hit by white horizontal beam
+// will produce a rainbow (we already include prism + prism2). For arbitrary placement
+// of additional prisms we render only basic dispersion when the prism is in the
+// horizontal main beam path.
+function drawBeamPathFreePlay() {
+  if (stage !== 5) return;
+  if (shutterOpen < 0.05) return;
+  // Find the first additional prism that intersects the white beam (between prism1 and wallX, before others).
+  // For simplicity, iterate: take any prism in 'prisms' that's near beamY and active.
+  // (These augment the rainbow visually by adding extra fans.)
+  for (const p of prisms) {
+    const hit = prismHit(p, beamX1, beamY, 1, 0);
+    if (!hit) continue;
+    // draw white incoming
+    const beamIntensity = Math.min(1, (shutterOpen - 0.05) * 1.2);
+    drawSegments([seg(beamX1, beamY, hit.entry.x, hit.entry.y, '255,250,210', 0.7 * beamIntensity, 3)]);
+    // emit rainbow
+    for (const c of SPECTRUM) {
+      const ang = 0.18 + c.dn * 14;
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      const t = (wallX - hit.exit.x) / dx;
+      if (t > 0) {
+        const ex = wallX, ey = hit.exit.y + dy * t;
+        drawSegments([seg(hit.exit.x, hit.exit.y, ex, ey, c.rgb, 0.7 * beamIntensity, 2)]);
+        drawWallSpot(ex, ey, c.rgb, beamIntensity * 0.7);
+      }
+    }
+    break; // only one extra fan
+  }
+}
+
+// ───────── boot ─────────
+applyLang();
+resize();
+if (_gifMode) {
+  document.getElementById('intro').style.display = 'none';
+  shutterOpen = 1; shutterTarget = 1;
+  // place prisms for visually interesting capture
+  if (_gifStage >= 2) { prism.x = beamX1 + Math.min(W,H)*0.20; prism.y = beamY; }
+  if (_gifStage >= 3) { prism2.x = Math.round((prism.x + wallX)/2 + 30); prism2.y = beamY + 28; card.x = Math.round((prism.x + prism2.x)/2); card.y = beamY + 12; }
+  if (_gifStage >= 4) { prism2.inverted = true; prism2.x = prism.x + Math.round(prism.size * 1.4); prism2.y = beamY + Math.round(prism.size * 0.4); prism2.size = prism.size * 1.2; }
+  setStage(_gifStage);
+  // suppress auto-progression while in gif mode
+  window.__suppressProgress = true;
+} else {
+  setStage(0);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
