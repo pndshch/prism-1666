@@ -1126,12 +1126,46 @@ resize();
 if (_gifMode) {
   document.getElementById('intro').style.display = 'none';
   shutterOpen = 1; shutterTarget = 1;
-  // place prisms for visually interesting capture
-  if (_gifStage >= 2) { prism.x = beamX1 + Math.min(W,H)*0.20; prism.y = beamY; }
-  if (_gifStage >= 3) { prism2.x = Math.round((prism.x + wallX)/2 + 30); prism2.y = beamY + 28; card.x = Math.round((prism.x + prism2.x)/2); card.y = beamY + 12; }
-  if (_gifStage >= 4) { prism2.inverted = true; prism2.x = prism.x + Math.round(prism.size * 1.4); prism2.y = beamY + Math.round(prism.size * 0.4); prism2.size = prism.size * 1.2; }
+  const f = parseFloat(_params.get('f') || '0'); // 0..1 within-stage parametric
+  if (_gifStage >= 2) {
+    // stage 2: prism slides up from floor into the beam as f → 1
+    const targetX = beamX1 + Math.min(W,H)*0.22;
+    const targetY = beamY;
+    prism.x = targetX;
+    prism.y = (1 - f) * (H * 0.86) + f * targetY;
+  }
+  if (_gifStage >= 3) {
+    prism2.x = Math.round((prism.x + wallX)/2 + 30);
+    prism2.y = beamY + 28;
+    // card slit moves slightly to "isolate different colors" with f
+    card.x = Math.round((prism.x + prism2.x)/2);
+    card.y = beamY + 6 + Math.round(f * 36);
+  }
+  if (_gifStage >= 4) {
+    prism2.inverted = true;
+    prism2.x = prism.x + Math.round(prism.size * 1.4);
+    prism2.y = beamY + Math.round(prism.size * 0.4);
+    prism2.size = prism.size * 1.2;
+  }
+  if (_gifStage >= 5) {
+    // free play: prism1 stays in beam (refracts white → rainbow), prism2 inverted nearby (recombines),
+    // extra prism orbits on the rainbow path between the two
+    prism2.inverted = false;            // upright second prism for "double rainbow" feel
+    prism2.x = prism.x + prism.size * 1.6;
+    prism2.y = beamY + 20;
+    const angle = f * Math.PI * 2;
+    const cx = prism.x + prism.size * 2.3;
+    const cy = beamY - 30;
+    const radius = 55;
+    prisms = [{
+      x: cx + Math.cos(angle) * radius,
+      y: cy + Math.sin(angle) * radius,
+      size: prism.size * 0.8,
+      angle: 0, inverted: (f > 0.5), visible: true,
+      dockX: cx, dockY: cy,
+    }];
+  }
   setStage(_gifStage);
-  // suppress auto-progression while in gif mode
   window.__suppressProgress = true;
 } else {
   setStage(0);
